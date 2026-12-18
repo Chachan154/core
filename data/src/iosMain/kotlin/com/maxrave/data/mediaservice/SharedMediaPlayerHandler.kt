@@ -596,14 +596,27 @@ class SharedMediaPlayerHandler(
                 }
             val playbackSpeedPitchJob =
                 launch {
-                    combine(dataStoreManager.playbackSpeed, dataStoreManager.pitch) { speed, pitch ->
-                        Pair(speed, pitch)
+                    combine(
+                        dataStoreManager.playbackSpeed,
+                        dataStoreManager.pitch,
+                        dataStoreManager.getString(com.maxrave.domain.data.player.TuningFrequency.ENABLED_KEY),
+                        dataStoreManager.getString(com.maxrave.domain.data.player.TuningFrequency.SELECTED_HZ_KEY),
+                    ) { speed, pitch, tuningEnabled, selectedHz ->
+                        val tuningRatio =
+                            if (tuningEnabled == "true") {
+                                com.maxrave.domain.data.player.TuningFrequency.ratioFor(
+                                    selectedHz?.toIntOrNull() ?: com.maxrave.domain.data.player.TuningFrequency.DEFAULT_HZ,
+                                )
+                            } else {
+                                1f
+                            }
+                        Triple(speed, pitch, tuningRatio)
                     }.distinctUntilChanged().collectLatest { pair ->
-                        Logger.w(TAG, "Playback speed: ${pair.first}, Pitch: ${pair.second}")
+                        Logger.w(TAG, "Playback speed: ${pair.first}, Pitch: ${pair.second}, tuning ratio: ${pair.third}")
                         player.playbackParameters =
                             GenericPlaybackParameters(
                                 pair.first,
-                                2f.pow(pair.second.toFloat() / 12),
+                                2f.pow(pair.second.toFloat() / 12) * pair.third,
                             )
                         Logger.w(TAG, "Playback current speed: ${player.playbackParameters.speed}, Pitch: ${player.playbackParameters.pitch}")
                         // A speed change shifts the RPC start/end timestamps (Discord renders the bar
